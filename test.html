@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Soosyn 健康夥伴 n103-5</title>
+    <title>Soosyn 健康夥伴 n103-6</title>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -3685,12 +3685,23 @@ async function appendSummaryCard(dateTitle, data, serialNumber) {
     const o2ExtraHtml = buildToggleWrapper(buildChartCard('HBI 低氧負擔指數', 'HBI', history7, 'hbi', '🫁 HBI 低氧負擔指數', parseNum, format1Dec, '%min/h'), 'o2');
     const rhrExtraHtml = buildToggleWrapper(buildChartCard('7日趨勢', 'RHR_raw', history7, 'rhr', '❤️ 靜息心率 (RHR)', parseNum, formatRound, 'bpm', true, true), 'rhr', '▲ 收合7日趨勢', '▼ 查看7日趨勢');
 
-// 0. 從 raw 中安全取得 Daily_Tag、light_status 與 Personal_Battery_weighted_round
+// 0. 從 raw 中安全取得 Daily_Tag、light_status、Personal_Battery_weighted_round 與 Personal_Battery_state
 let Daily_Tag = (raw && raw.Daily_Tag) ? raw.Daily_Tag : null;
 let lightStatus = (raw && raw.light_status !== undefined) ? raw.light_status : (data?.light_status || null);
 let weightedBattery = (raw && raw.Personal_Battery_weighted_round !== undefined && raw.Personal_Battery_weighted_round !== null && raw.Personal_Battery_weighted_round !== '')
     ? Number(raw.Personal_Battery_weighted_round)
     : NaN;
+
+let rawBatteryState = (raw && raw.Personal_Battery_state !== undefined && raw.Personal_Battery_state !== null && raw.Personal_Battery_state !== '')
+    ? String(raw.Personal_Battery_state).trim()
+    : null;
+
+const batteryStateMap = {
+    '0': 'ristate_0',
+    '1': 'ristate_1',
+    '2': 'ristate_2'
+};
+let riStateCode = (rawBatteryState && batteryStateMap[rawBatteryState]) ? batteryStateMap[rawBatteryState] : null;
 
 // 1. 決定恢復指數的 title 代碼 (ri_01 ~ ri_04)
 let riCode = 'ri_01';
@@ -3767,15 +3778,25 @@ const [
     { data: riData },
     { data: tagData },
     { data: lightData },
-    { data: focusData }
+    { data: focusData },
+    { data: riStateData }
 ] = await Promise.all([
     _supabase.from('phrase_library').select('detailed_content').eq('title', riCode).maybeSingle(),
     _supabase.from('phrase_library').select('detailed_content').eq('title', tagCode).maybeSingle(),
     _supabase.from('phrase_library').select('detailed_content').eq('title', lightCode).maybeSingle(),
-    _supabase.from('priority_focus_lookup').select('content').eq('result', lookupResultKey).maybeSingle()
+    _supabase.from('priority_focus_lookup').select('content').eq('result', lookupResultKey).maybeSingle(),
+    riStateCode
+        ? _supabase.from('phrase_library').select('detailed_content').eq('title', riStateCode).maybeSingle()
+        : Promise.resolve({ data: null })
 ]);
 
 let detailText1 = riData ? riData.detailed_content : '';
+let stateExtraText = riStateData ? riStateData.detailed_content : '';
+
+if (stateExtraText) {
+    detailText1 = detailText1 ? `${detailText1}<br>${stateExtraText}` : stateExtraText;
+}
+
 let detailText2 = tagData ? tagData.detailed_content : '';
 let detailText3 = lightData ? lightData.detailed_content : '';
 let focusContent = focusData ? focusData.content : '目前尚無此狀態的綜合解讀內容。';
