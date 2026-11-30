@@ -643,12 +643,11 @@ const routerPrompt = `今天是 ${local_date} (${dayOfWeek})。
             if (val === null || val === undefined || val === "") return "無資料";
             const num = Number(val);
             if (Number.isNaN(num)) return "無資料";
-            let level = "無資料";
-            if (num >= 0 && num <= 24) level = "良好";
-            else if (num >= 25 && num <= 49) level = "一般";
-            else if (num >= 50 && num <= 74) level = "需留意";
-            else if (num >= 75 && num <= 100) level = "不佳";
-            return `${num}（${level}）`;
+            if (num >= 0 && num <= 24) return "良好";
+            if (num >= 25 && num <= 49) return "一般";
+            if (num >= 50 && num <= 74) return "需留意";
+            if (num >= 75 && num <= 100) return "不佳";
+            return "無資料";
           };
 
           // 2. 依照「日曆日期」重組文字，消滅 AI 的日期混淆
