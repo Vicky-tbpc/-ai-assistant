@@ -153,8 +153,9 @@ export default async function handler(req, res) {
 【撰寫要求】
 1. 清楚告知今天的健康資訊已經分析完成。
 2. 自然融入上述 focusContent 的核心重點，不要生硬照念欄位名稱，也不要輸出 Markdown 語法或 JSON。
-3. 明確引導可登入「${portalUrl}」查看詳細內容。
-4. 最後務必附上這段文字（一字不漏）：
+3. 可適當加入合適的 emoji，讓語氣更生動自然。
+4. 明確引導可登入「${portalUrl}」查看詳細內容。
+5. 最後務必附上這段文字（一字不漏）：
 ${androidReminder}`;
 
       const res = await fetch(geminiUrl, {
