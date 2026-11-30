@@ -638,6 +638,18 @@ const routerPrompt = `今天是 ${local_date} (${dayOfWeek})。
           return `${period} ${String(hour).padStart(2, '0')}:${m}`;
         };
 
+          // 輔助函式：轉換穩定度數值區間（0-24 良好 / 25-49 一般 / 50-74 需留意 / 75-100 不佳）
+          const formatStability = (val) => {
+            if (val === null || val === undefined || val === "") return "無資料";
+            const num = Number(val);
+            if (Number.isNaN(num)) return "無資料";
+            if (num >= 0 && num <= 24) return "良好";
+            if (num >= 25 && num <= 49) return "一般";
+            if (num >= 50 && num <= 74) return "需留意";
+            if (num >= 75 && num <= 100) return "不佳";
+            return "無資料";
+          };
+
           // 2. 依照「日曆日期」重組文字，消滅 AI 的日期混淆
           const contextBlocks = dateArray.map(targetDate => {
             const targetDateObj = parseDate(targetDate);
@@ -654,11 +666,15 @@ const routerPrompt = `今天是 ${local_date} (${dayOfWeek})。
             if (wakeRow) {
               const rawWake = wakeRow.raw_json || {};
               const battery = rawWake.Personal_Battery_weighted_round;
-              const batteryState = rawWake.Personal_Battery_state; // 新增讀取 Personal_Battery_state
+              const batteryState = rawWake.Personal_Battery_state;
               const light = rawWake.light_status;
               const rhr = rawWake.RHR_raw;
               const tag = rawWake.Daily_Tag;
-              const cvd = rawWake.CVD; // 新增讀取 CVD
+              const cvd = rawWake.CVD;
+              const ppiCount = rawWake.PPI_count; // 脈搏間隔穩定度
+              const hbiCount = rawWake.HBI_count; // 低氧區穩定度
+              const cbpCount = rawWake.CBP_count; // 心血管壓力穩定度
+
               const batteryDisplay = (battery === null || battery === undefined) ? "無資料" : `${battery}`;
               
               let batteryStateDisplay = "資料不足";
@@ -673,11 +689,16 @@ const routerPrompt = `今天是 ${local_date} (${dayOfWeek})。
                 ? "有效數據不足" 
                 : ((rhr === null || rhr === undefined) ? "無資料" : `${rhr}bpm`);
               const tagDisplay = (tag === null || tag === undefined || tag === "狀態平穩") ? "狀態平穩" : tag;
+              
               let cvdDisplay = "無資料";
               if (cvd === 0) cvdDisplay = "良好";
               else if (cvd === 1) cvdDisplay = "一般";
               else if (cvd === 2) cvdDisplay = "偏高";
-              else if (cvd === 3) cvdDisplay = "高";              
+              else if (cvd === 3) cvdDisplay = "高";
+
+              const ppiDisplay = formatStability(ppiCount);
+              const hbiDisplay = formatStability(hbiCount);
+              const cbpDisplay = formatStability(cbpCount);              
 
               // 轉換 record_start（入睡時間）與 record_end（醒來時間）為 12 小時制
               const recordStart12h = format12Hour(rawWake.record_start);
@@ -687,11 +708,14 @@ const routerPrompt = `今天是 ${local_date} (${dayOfWeek})。
               blockText += `   - 入睡時間: ${recordStart12h}\n`;
               blockText += `   - 醒來時間: ${recordEnd12h}\n`;
               blockText += `   - 恢復指數: ${batteryDisplay}\n`;
-              blockText += `   - 恢復區間: ${batteryStateDisplay}\n`; // 新增輸出恢復區間
+              blockText += `   - 恢復區間: ${batteryStateDisplay}\n`;
               blockText += `   - 發炎風險: ${lightDisplay}\n`;
               blockText += `   - 靜息心率: ${rhrDisplay}\n`;
               blockText += `   - 恢復狀態: ${tagDisplay}\n`;
-              blockText += `   - 睡眠心血管負荷: ${cvdDisplay}\n`; // 新增輸出 CVD
+              blockText += `   - 睡眠心血管負荷: ${cvdDisplay}\n`;
+              blockText += `   - 脈搏間隔穩定度: ${ppiDisplay}\n`;
+              blockText += `   - 低氧區穩定度: ${hbiDisplay}\n`;
+              blockText += `   - 心血管壓力穩定度: ${cbpDisplay}\n`;
             } else {
               blockText += `☀️ 【當天早晨醒來結算報告 (record_end: ${targetDate})】：無數據\n`;
             }
