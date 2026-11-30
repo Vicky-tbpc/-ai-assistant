@@ -1,7 +1,8 @@
 // api/line-notify_05.js
 import { createClient } from '@supabase/supabase-js';
 
-// 方案一測試白名單（測試完成後可擴增或改為全部使用者）
+// 測試階段：false（僅限 SGJ-Vicky）；全體開放：改為 true
+const PLAN_ONE_ENABLED_FOR_ALL = false;
 const PLAN_ONE_ALLOWED_SERIALS = new Set(['SGJ-Vicky']);
 
 export default async function handler(req, res) {
@@ -183,7 +184,10 @@ ${androidReminder}`;
       const data = user_data.find(d => d.serial_number === user.serial_number) || {};
       let finalMessage = null;
 
-      if (PLAN_ONE_ALLOWED_SERIALS.has(user.serial_number)) {
+      const canUsePlanOne =
+        PLAN_ONE_ENABLED_FOR_ALL || PLAN_ONE_ALLOWED_SERIALS.has(user.serial_number);
+
+      if (canUsePlanOne) {
         try {
           const focusContent = await calculateFocusContent(data);
           if (focusContent) {
