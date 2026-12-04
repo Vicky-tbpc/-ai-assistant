@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Soosyn 健康夥伴 n102-10</title>
+    <title>Soosyn 健康夥伴 n102-11</title>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -4110,14 +4110,12 @@ async function handleAbnormalityInput(msg) {
 
     localStorage.setItem(`last_summary_${currentSerial}`, todayStr); 
 
-    // --- 🐛 修正重點在這裡 ---
-    // 因為「昨晚」的睡眠數據，在地端 JSON 的日期其實是「昨天」
-    // 所以我們要把今天的日期往前推一天，再拿去要資料
+    // 計算「前一天」(當天 - 1) 的日期字串
     const dateObj = new Date(todayStr.replace(/-/g, '/'));
     dateObj.setDate(dateObj.getDate() - 1);
-    const preDateStr = dateObj.toLocaleDateString('en-CA'); // 變成昨天的格式
+    const preDateStr = dateObj.toLocaleDateString('en-CA');
 
-    // 2. 用「前一天」的日期去檢查健康摘要數據
+    // 1. 讀取健康摘要數據
     let allData = [];
     try {
         const params = new URLSearchParams({ serial: currentSerial }).toString();
@@ -4131,19 +4129,11 @@ async function handleAbnormalityInput(msg) {
         console.error("讀取健康資料失敗:", e);
     }
 
-    // 檢查昨天 (preDateStr) 的資料，以及 Battery_TST_min_A 是否有值
+    // 檢查昨天 (preDateStr) 的資料與欄位狀態
     const yesterdayData = allData.find(d => d.record_date === preDateStr);
+    const hasYesterdayData = Boolean(yesterdayData);
     const hasYesterdayBatteryTST = yesterdayData?.raw_json?.Battery_TST_min_A !== undefined && yesterdayData?.raw_json?.Battery_TST_min_A !== null;
-
-    // 👇 新增：檢查當天-1 的 "TRT_min" 是否有資料
     const hasYesterdayTRT = yesterdayData?.raw_json?.TRT_min !== undefined && yesterdayData?.raw_json?.TRT_min !== null;
-
-    // 根據是否有 TRT_min 決定是否顯示睡眠報告按鈕
-    const centeredReportBtnHtml = hasYesterdayTRT ? `
-        <div style="text-align: center; border-top: 1px dashed #e0e0e0; padding-top: 12px; margin-top: 12px;">
-            <button class="primary-btn" style="background-color: var(--tbp-blue); color: white; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; border-radius: 20px;" onclick="event.stopPropagation(); openSleepReport('${preDateStr}');">📄 開啟睡眠報告</button>
-        </div>` : '';
-
 
     // ==========================================
     // 情境 A：當天 -1 的 Battery_TST_min_A 有資料
@@ -4173,93 +4163,73 @@ async function handleAbnormalityInput(msg) {
     // ==========================================
     // 情境 B：當天 -1 的 Battery_TST_min_A 沒有資料
     // ==========================================
-    
-    // 1.1 如果資料庫完全沒資料
+
+    // --- 狀況 1：完全沒健康資料（allData.length === 0）---
     if (allData.length === 0) {
         document.getElementById('temp-api-loading')?.remove();
         await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
         
-        // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
         const randomQuestions = getRandomFilteredQuestions(3);
         appendAiFollowUpOptions(randomQuestions);
         return;
     }
 
-    // 1.2 如果資料庫只有 1 筆 (沒有前一天的歷史可以比較)
-    if (allData.length === 1) {
-        document.getElementById('temp-api-loading')?.remove();
-        await appendAiMessage("收到了！😊 你可以直接點選下方按鈕查看完整的睡眠報告喔！");
-
-        const cvdSectionHtml = buildCvdRiskSectionHtml(preDateStr, allData);
-
-        const fallbackHtml = `
-            <div class="ai-message-wrapper" style="width: 100%;">
-                <div class="ai-message" style="width: 95%; max-width: 450px; margin: 15px auto; padding: 20px; border-radius: 16px; border: 1px solid #eee; background-color: #ffffff; box-shadow: 0 10px 20px rgba(0,0,0,0.05); box-sizing: border-box;">
-                    <div style="font-weight: bold; font-size: 1.1em; color: #888; margin-bottom: 12px;">
-                        📅 ${getPlusOneDateStr(preDateStr)} 睡眠分析
-                    </div>
-                    ${cvdSectionHtml}
-                    ${centeredReportBtnHtml}
-                </div>
-            </div>`;
-        
-        document.getElementById('chat-history').insertAdjacentHTML('beforeend', fallbackHtml);
-        scrollToBottom();
-
-        await new Promise(r => setTimeout(r, 1000));
-        await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
-
-        const randomQuestions = getRandomFilteredQuestions(3);
-        appendAiFollowUpOptions(randomQuestions);
-
-        return;
-    }
-
-    const latestData = allData[0]; // 擷取資料庫中最新的那一筆
-    const pastData = allData.slice(1); // 剩下的歷史數據
+    // --- 計算最差指標 (worstMetric)，供狀況 2 與狀況 3 共用 ---
+    // 若有昨天資料就以昨天為主，否則取資料庫最新一筆
+    const targetData = yesterdayData || allData[0];
+    const pastData = allData.filter(d => d.record_date !== targetData.record_date);
     const fields = ['TST_min', 'N3_pct', 'rMSSD', 'HBI', 'HR_min'];
+    
+    // 一般健康參考基準（當資料庫僅有 1 筆、沒有歷史紀錄可比較時使用）
+    const defaultBaseline = {
+        'TST_min': 420, // 7 小時
+        'N3_pct': 15,   // 15%
+        'rMSSD': 30,    // 30 ms
+        'HBI': 10,      // 10 %·min
+        'HR_min': 60    // 60 bpm
+    };
     let baseline = {};
 
-    // 2. 決定比較基準：有3天歷史就算平均，沒有3天就只抓前一天
     if (pastData.length >= 3) {
         const recent3 = pastData.slice(0, 3);
         fields.forEach(f => {
             let sum = 0, count = 0;
             recent3.forEach(d => {
-                if (d.raw_json && d.raw_json[f] !== undefined) {
+                if (d.raw_json && d.raw_json[f] !== undefined && d.raw_json[f] !== null) {
                     sum += Number(d.raw_json[f]);
                     count++;
                 }
             });
-            // 按照實際有數據的天數來除以取得平均值
-            baseline[f] = count > 0 ? sum / count : null;
+            baseline[f] = count > 0 ? sum / count : defaultBaseline[f];
         });
-    } else {
-        // 沒有3天的平均值可以比較，則與前一天比較
+    } else if (pastData.length > 0) {
         const prev1 = pastData[0];
         fields.forEach(f => {
-            baseline[f] = (prev1.raw_json && prev1.raw_json[f] !== undefined) ? Number(prev1.raw_json[f]) : null;
+            baseline[f] = (prev1.raw_json && prev1.raw_json[f] !== undefined && prev1.raw_json[f] !== null) 
+                ? Number(prev1.raw_json[f]) 
+                : defaultBaseline[f];
         });
+    } else {
+        // 只有 1 筆資料時，使用預設參考基準
+        baseline = { ...defaultBaseline };
     }
 
-    // 3. 找出差異(惡化)最多的指標
     let maxDeviation = -Infinity;
     let worstMetric = null;
-    const currentRaw = latestData.raw_json || {};
+    const currentRaw = targetData.raw_json || {};
 
     fields.forEach(f => {
         const currentVal = currentRaw[f];
         const baseVal = baseline[f];
 
-        if (currentVal !== undefined && baseVal !== null && baseVal !== 0) {
+        if (currentVal !== undefined && currentVal !== null && baseVal !== null && baseVal !== 0) {
             let deviation = 0;
-            // 將差異轉換為百分比幅度，以便不同單位的指標能公平比較
             if (f === 'TST_min' || f === 'N3_pct' || f === 'rMSSD') {
-                // 越低越差：(基準值 - 當前值) / 基準值 => 正值越大代表下降越多
-                deviation = (baseVal - currentVal) / Math.abs(baseVal);
+                // 越低越差
+                deviation = (baseVal - Number(currentVal)) / Math.abs(baseVal);
             } else if (f === 'HBI' || f === 'HR_min') {
-                // 越高越差：(當前值 - 基準值) / 基準值 => 正值越大代表上升越多
-                deviation = (currentVal - baseVal) / Math.abs(baseVal);
+                // 越高越差
+                deviation = (Number(currentVal) - baseVal) / Math.abs(baseVal);
             }
 
             if (deviation > maxDeviation) {
@@ -4269,39 +4239,16 @@ async function handleAbnormalityInput(msg) {
         }
     });
 
-    // 4. 如果因為缺少數值算不出任何比較結果，直接顯示 fallback
+    // 若所有欄位都缺值導致算不出 worstMetric，退回預設引導
     if (!worstMetric) {
         document.getElementById('temp-api-loading')?.remove();
-        await appendAiMessage("收到了！😊 你可以直接點選下方按鈕查看完整的睡眠報告喔！");
-
-        // 取得 CVD 區塊（注意這裡日期變數是 preDateStr）
-        const cvdSectionHtml = buildCvdRiskSectionHtml(preDateStr, allData);
-
-        const fallbackHtml = `
-            <div class="ai-message-wrapper" style="width: 100%;">
-                <div class="ai-message" style="width: 95%; max-width: 450px; margin: 15px auto; padding: 20px; border-radius: 16px; border: 1px solid #eee; background-color: #ffffff; box-shadow: 0 10px 20px rgba(0,0,0,0.05); box-sizing: border-box;">
-                    <div style="font-weight: bold; font-size: 1.1em; color: #888; margin-bottom: 12px;">
-                        📅 ${getPlusOneDateStr(preDateStr)} 睡眠分析
-                    </div>
-                    ${cvdSectionHtml}
-                    ${centeredReportBtnHtml}
-                </div>
-            </div>`;
-        
-        document.getElementById('chat-history').insertAdjacentHTML('beforeend', fallbackHtml);
-        scrollToBottom();
-
-        // 卡片出現後，加上引導語與過濾後的 3 個隨機延伸問題按鈕
-        await new Promise(r => setTimeout(r, 1000));
-        await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
-
+        await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
         const randomQuestions = getRandomFilteredQuestions(3);
         appendAiFollowUpOptions(randomQuestions);
-
         return;
     }
 
-    // 5. 轉換為 phrase_library 對應的 logic_key 前綴
+    // 查詢 phrase_library 對應文案
     const metricPrefixMap = {
         'TST_min': 'Battery 總睡眠時間',
         'N3_pct': 'Battery N3',
@@ -4311,7 +4258,7 @@ async function handleAbnormalityInput(msg) {
     };
 
     const prefix = metricPrefixMap[worstMetric];
-    const randomNum = Math.floor(Math.random() * 3) + 1; // 隨機 1、2、3
+    const randomNum = Math.floor(Math.random() * 3) + 1;
     const logicKey = `${prefix}最差${randomNum}`;
 
     try {
@@ -4322,37 +4269,43 @@ async function handleAbnormalityInput(msg) {
             .limit(1)
             .maybeSingle();
 
-        // 🌟 加入這行：資料庫查完了，準備開口前刪除動畫
         document.getElementById('temp-api-loading')?.remove();
 
         if (phraseData && phraseData.detailed_content) {
-            // --- 修改這裡：先說一句話，然後推派小卡 ---
-            await appendAiMessage(`收到了！😊 幫你分析了一下數據：`);
-            
-            // 👇 呼叫簡易小卡 function (傳入第四個參數 hasYesterdayTRT 決定小卡內按鈕是否顯示)
-            appendSimpleSummaryCard(worstMetric, phraseData.detailed_content, preDateStr, hasYesterdayTRT, allData);
-            
-            // 小卡出現後，再給一個引導
-            await new Promise(r => setTimeout(r, 1000));
-            await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
-            
-            // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
-            const randomQuestions = getRandomFilteredQuestions(3);
-            appendAiFollowUpOptions(randomQuestions);
+            if (hasYesterdayData) {
+                // --- 狀況 2：有當天-1日期的健康資料（不論有幾筆）---
+                await appendAiMessage("收到了！😊 幫你分析了一下數據：");
+                
+                appendSimpleSummaryCard(worstMetric, phraseData.detailed_content, preDateStr, hasYesterdayTRT, allData);
+                
+                await new Promise(r => setTimeout(r, 1000));
+                await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
+                
+                const randomQuestions = getRandomFilteredQuestions(3);
+                appendAiFollowUpOptions(randomQuestions);
+            } else {
+                // --- 狀況 3：沒有當天-1日期的健康資料 ---
+                await appendAiMessage("收到了！😊 根據你最近的數據分析");
+                
+                await new Promise(r => setTimeout(r, 800));
+                await appendAiMessage(phraseData.detailed_content);
+                
+                await new Promise(r => setTimeout(r, 1000));
+                await appendAiMessage("雖然還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
+                
+                const randomQuestions = getRandomFilteredQuestions(3);
+                appendAiFollowUpOptions(randomQuestions);
+            }
         } else {
             await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
-            
-            // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
             const randomQuestions = getRandomFilteredQuestions(3);
             appendAiFollowUpOptions(randomQuestions);
         }
     } catch (e) {
         console.error("讀取 phrase_library 失敗:", e);
-        // 🌟 catch 裡面也要加，避免出錯時泡泡卡在畫面上
         document.getElementById('temp-api-loading')?.remove();
         await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
         
-        // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
         const randomQuestions = getRandomFilteredQuestions(3);
         appendAiFollowUpOptions(randomQuestions);
     }
