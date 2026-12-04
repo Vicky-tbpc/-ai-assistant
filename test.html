@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Soosyn 健康夥伴 n103-6</title>
+    <title>Soosyn 健康夥伴 n102-11</title>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -82,7 +82,7 @@
         .progress-bg { width: 100%; height: 10px; background: #e1e1e1; border-radius: 5px; overflow: hidden; }
         .progress-fill { height: 100%; transition: width 1s ease-in-out; border-radius: 5px; }
         .analysis-capsule { display: flex; align-items: center; padding: 12px 15px; border-radius: 16px; margin-top: 10px; font-size: 1rem; line-height: 1.5; }
-        .capsule-best { background-color: #f5f5f5; color: #4a5a61; }
+        .capsule-best { background-color: #f0f8f9; color: #4a5a61; border: 1px solid #e0eff1; }
         .capsule-worst { background-color: #fff6f4; color: #6e524d; border: 1px solid #ffe8e3; }
         .capsule-icon { font-size: 1.2rem; margin-right: 10px; flex-shrink: 0; }
         .radar-svg { width: 100%; height: auto; }
@@ -2074,47 +2074,36 @@ if (needsAction) {
 }
 
 // 6. 將恢復指數建議新增至膠囊列表 注意：recType 為後端判斷用分類，不直接顯示給使用者。前端只顯示「恢復指數優先調整項目」。
-const recoveryContentHtml = `
-    <div style="margin-bottom: 8px;">
-        <strong>📌 恢復指數優先調整項目： ${needsAction ? weakest.name : '目前無特別需改善項目'}</strong>
-    </div>
-    <div>
-        ${actionText}
-    </div>
-`;
-
 finalCapsules.push({
     type: 'recovery',
     text: `
-        <div style="text-align: center; margin-bottom: 8px;">
-            <strong>恢復指數調整建議</strong>
+        <div style="margin-bottom: 8px;">
+            <strong>
+                📌 恢復指數優先調整項目：
+                ${needsAction ? weakest.name : '目前無特別需改善項目'}
+            </strong>
         </div>
-        ${buildToggleWrapper(recoveryContentHtml, 'recovery', '▲ 收合完整建議', '▼ 查看完整建議')}
+        <div>
+            ${actionText}
+        </div>
     `
 });
 
-// --- 2. 日常活動與運動建議 (加入展開/收合) ---
-const bestContentHtml = `
-    <div style="margin-bottom: 8px;">
-        <strong>💡 日常活動建議</strong><br>
-        ${dailyAction}
-    </div>
-    <div>
-        <strong>🏃 運動建議</strong><br>
-        ${exerciseRec}<br>
-        <span style="display:inline-block; margin-top:4px; font-size:0.8em; color:#ff8c73;">運動若出現胸部不適或呼吸困難，請停止活動。</span>
-    </div>
-`;
-
-finalCapsules.push({ 
-    type: 'best',   
-    text: `
-        <div style="text-align: center; margin-bottom: 8px;">
-            <strong>日常活動與運動建議</strong>
-        </div>
-        ${buildToggleWrapper(bestContentHtml, 'best', '▲ 收合完整建議', '▼ 查看完整建議')}
-    `
-});
+    // --- 4. 組合最終的 Capsules (原有的日常/運動建議) ---
+    finalCapsules.push({ 
+        type: 'best',  
+        text: `
+            <div style="margin-bottom: 8px;">
+                <strong>💡 日常活動建議</strong><br>
+                ${dailyAction}
+            </div>
+            <div>
+                <strong>🏃‍♂️ 運動建議</strong><br>
+                ${exerciseRec}<br>
+                <span style="display:inline-block; margin-top:4px; font-size:0.8em; color:#ff8c73;">運動若出現胸部不適或呼吸困難，請停止活動。</span>
+            </div>
+        ` 
+    });
 
     const statusLight = raw?.light_status || '--';
 
@@ -2400,7 +2389,7 @@ async function executeQuickQuestion(questionText) {
 
     try {
         // 將問題送給後端一般聊天 API
-        const response = await fetch('/api/gemini_02', {
+        const response = await fetch('/api/gemini', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2464,7 +2453,7 @@ async function requestTrendAiAnalysis(type, title, formattedDataPoints, days) {
     scrollToBottom();
 
     try {
-        const response = await fetch('/api/gemini_02', {
+        const response = await fetch('/api/gemini', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -3685,209 +3674,36 @@ async function appendSummaryCard(dateTitle, data, serialNumber) {
     const o2ExtraHtml = buildToggleWrapper(buildChartCard('HBI 低氧負擔指數', 'HBI', history7, 'hbi', '🫁 HBI 低氧負擔指數', parseNum, format1Dec, '%min/h'), 'o2');
     const rhrExtraHtml = buildToggleWrapper(buildChartCard('7日趨勢', 'RHR_raw', history7, 'rhr', '❤️ 靜息心率 (RHR)', parseNum, formatRound, 'bpm', true, true), 'rhr', '▲ 收合7日趨勢', '▼ 查看7日趨勢');
 
-// 0. 從 raw 中安全取得 Daily_Tag、light_status、Personal_Battery_weighted_round 與 Personal_Battery_state
-let Daily_Tag = (raw && raw.Daily_Tag) ? raw.Daily_Tag : null;
-let lightStatus = (raw && raw.light_status !== undefined) ? raw.light_status : (data?.light_status || null);
-let weightedBattery = (raw && raw.Personal_Battery_weighted_round !== undefined && raw.Personal_Battery_weighted_round !== null && raw.Personal_Battery_weighted_round !== '')
-    ? Number(raw.Personal_Battery_weighted_round)
-    : NaN;
+    let alertHtml = '';
+    if (batteryVal < 60 || statusLight === '黃燈' || statusLight === '紅燈') {
+        let alertText = '';
+        
+        if (batteryVal >= 60 && statusLight === '紅燈') {
+            alertText = `恢復指數 ${batteryVal}，發炎風險紅燈。<br>睡眠提供了良好的身體修復，但生理狀態顯示身體可能處於較高的發炎風險。建議維持充足睡眠與適當休息，並留意近期身體狀況是否出現變化。`;
+        } else if (batteryVal >= 60 && statusLight === '黃燈') {
+            alertText = `恢復指數 ${batteryVal}，發炎風險黃燈。<br>睡眠修復狀況良好，但生理狀態顯示身體可能已有輕微壓力累積。建議持續維持規律作息與良好睡眠，協助身體恢復平衡。`;
+        } else if (batteryVal < 60 && statusLight === '綠燈') {
+            alertText = `恢復指數 ${batteryVal}，發炎風險綠燈。<br>睡眠修復不足，但目前生理狀態仍維持穩定。建議改善睡眠時間與品質，維持身體正常的修復能力。`;
+        } else if (batteryVal < 60 && statusLight === '黃燈') {
+            alertText = `恢復指數 ${batteryVal}，發炎風險黃燈。<br>睡眠修復不足，且生理狀態顯示身體可能已有壓力累積。建議增加休息、提升睡眠品質，協助身體恢復正常修復狀態。`;
+        } else if (batteryVal < 60 && statusLight === '紅燈') {
+            alertText = `恢復指數 ${batteryVal}，發炎風險紅燈。<br>睡眠修復不足，且生理狀態顯示身體可能處於較高的發炎風險。建議優先安排充分休息、改善睡眠品質，並持續留意身體狀況；如有持續不適，建議諮詢醫療專業人員。`;
+        }
 
-let rawBatteryState = (raw && raw.Personal_Battery_state !== undefined && raw.Personal_Battery_state !== null && raw.Personal_Battery_state !== '')
-    ? String(raw.Personal_Battery_state).trim()
-    : null;
-
-const batteryStateMap = {
-    '0': 'ristate_0',
-    '1': 'ristate_1',
-    '2': 'ristate_2'
-};
-let riStateCode = (rawBatteryState && batteryStateMap[rawBatteryState]) ? batteryStateMap[rawBatteryState] : null;
-
-// 1. 決定恢復指數的 title 代碼 (ri_01 ~ ri_04)
-let riCode = 'ri_01';
-if (batteryVal >= 95) {
-    riCode = 'ri_04';
-} else if (batteryVal >= 80) {
-    riCode = 'ri_03';
-} else if (batteryVal >= 60) {
-    riCode = 'ri_02';
-} else {
-    riCode = 'ri_01';
-}
-
-// 2. 決定 Daily_Tag 的 title 代碼與顯示文字
-let tagCode = 'dailytag_01';
-let displayTag = '狀態平穩';
-let rawTagKey = 'NULL/undefined'; // 用於 priority_focus_lookup 的鍵
-
-if (Daily_Tag && Daily_Tag !== 'NULL' && Daily_Tag !== 'undefined' && Daily_Tag !== 'null') {
-    displayTag = Daily_Tag;
-    rawTagKey = Daily_Tag;
-
-    const tagMap = {
-        '黃金修復': 'dailytag_02',
-        '標準修復': 'dailytag_03',
-        '精神負荷': 'dailytag_04',
-        '高身心壓力': 'dailytag_05',
-        '過度疲憊': 'dailytag_06',
-        '修復不足': 'dailytag_07',
-        '極度疲乏日': 'dailytag_08',
-        '睡眠結構混亂': 'dailytag_09',
-        '極端負荷': 'dailytag_10',
-        '最差睡眠結構': 'dailytag_11',
-        '過度訓練/發炎': 'dailytag_12'
-    };
-
-    if (tagMap[Daily_Tag]) {
-        tagCode = tagMap[Daily_Tag];
+        if (alertText !== '') {
+            alertHtml = `
+                <div style="background-color: #fffdf8; border-radius: 12px; padding: 15px; margin-bottom: 15px; border-left: 4px solid #ffb400; box-shadow: 0 1px 5px rgba(0,0,0,0.05);">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                        <span style="font-size: 1.2rem;">🔔</span>
+                        <span style="font-weight: bold; color: #d97706;">健康提醒</span>
+                    </div>
+                    <div style="font-size: 14px; color: #5a5a5a; line-height: 1.6;">
+                        ${alertText}
+                    </div>
+                </div>
+            `;
+        }
     }
-}
-
-// 3. 決定 light_status 的 title 代碼與顯示文字
-let lightCode = 'light_05';
-let displayLight = '暫無發炎風險判讀';
-let rawLightKey = 'NULL/undefined'; // 用於 priority_focus_lookup 的鍵
-
-if (lightStatus === 'NA') {
-    displayLight = '暫不提供發炎風險判讀';
-    lightCode = 'light_04';
-    rawLightKey = 'NA';
-} else if (lightStatus === '綠燈' || lightStatus === '黃燈' || lightStatus === '紅燈') {
-    displayLight = lightStatus;
-    rawLightKey = lightStatus;
-    if (lightStatus === '綠燈') lightCode = 'light_01';
-    if (lightStatus === '黃燈') lightCode = 'light_02';
-    if (lightStatus === '紅燈') lightCode = 'light_03';
-} else {
-    displayLight = '暫無發炎風險判讀';
-    lightCode = 'light_05';
-    rawLightKey = 'NULL/undefined';
-}
-
-// 4. 決定電池分數區間鍵 (<60 或 >=60)
-let batteryKey = batteryVal < 60 ? '<60' : '>=60';
-
-// 移除前面的 "result/"，只保留資料庫實際存放的格式 (例如: ">=60, NULL/undefined, 綠燈")
-let lookupResultKey = `${batteryKey}, ${rawTagKey}, ${rawLightKey}`;
-
-// 檢查 F12 印出來的 key 是否變為: ">=60, NULL/undefined, 綠燈"
-console.log("Supabase Lookup Key:", lookupResultKey);
-
-// 5. 同時從 Supabase 讀取資料 (使用 maybeSingle 避免找不到資料報錯)
-const [
-    { data: riData },
-    { data: tagData },
-    { data: lightData },
-    { data: focusData },
-    { data: riStateData }
-] = await Promise.all([
-    _supabase.from('phrase_library').select('detailed_content').eq('title', riCode).maybeSingle(),
-    _supabase.from('phrase_library').select('detailed_content').eq('title', tagCode).maybeSingle(),
-    _supabase.from('phrase_library').select('detailed_content').eq('title', lightCode).maybeSingle(),
-    _supabase.from('priority_focus_lookup').select('content').eq('result', lookupResultKey).maybeSingle(),
-    riStateCode
-        ? _supabase.from('phrase_library').select('detailed_content').eq('title', riStateCode).maybeSingle()
-        : Promise.resolve({ data: null })
-]);
-
-let detailText1 = riData ? riData.detailed_content : '';
-let stateExtraText = riStateData ? riStateData.detailed_content : '';
-
-if (stateExtraText) {
-    detailText1 = detailText1 ? `${detailText1}<br>${stateExtraText}` : stateExtraText;
-}
-
-let detailText2 = tagData ? tagData.detailed_content : '';
-let detailText3 = lightData ? lightData.detailed_content : '';
-let focusContent = focusData ? focusData.content : '目前尚無此狀態的綜合解讀內容。';
-
-// 針對指定 3 種 lookupResultKey，額外比對 raw.Personal_Battery_weighted_round 是否在 [60, 90)
-const targetLookupKeys = new Set([
-    '>=60, NULL/undefined, 綠燈',
-    '>=60, 標準修復, 綠燈',
-    '>=60, 黃金修復, 綠燈'
-]);
-
-if (
-    focusData &&
-    targetLookupKeys.has(lookupResultKey) &&
-    Number.isFinite(weightedBattery) &&
-    weightedBattery >= 60 &&
-    weightedBattery < 90
-) {
-    focusContent = `${focusContent}可參考「恢復指數調整建議」進一步提升睡眠修復力。`;
-}
-
-// ==========================================
-// 💡 [新增] 在此處將 focusContent 背景儲存至地端 Excel
-// ==========================================
-const focusPayload = {
-    serial: serialNumber,
-    record_date: data.date,          // 或是對應的日期欄位
-    focusContent: focusContent
-};
-
-fetch('/api/health?action=save_focus_content', {
-    method: 'POST',
-    headers: {
-        'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(focusPayload)
-}).catch(err => console.error("傳送儲存 focusContent 發生錯誤:", err));
-// ==========================================
-
-// 6. 建立 insightHtml（包含恢復指數、恢復狀態、發炎風險、整體解讀四個區塊）
-let insightHtml = `
-    <div style="margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px;">
-        <div class="analysis-capsule capsule-best" style="display: flex; flex-direction: column; align-items: stretch; gap: 12px;">
-            <!-- 恢復指數區塊 -->
-            <div>
-                <div style="margin-bottom: 8px;">
-                    <strong>📈 恢復指數：${batteryVal}</strong>
-                </div>
-                <div style="line-height: 1.6; color: inherit;">
-                    ${detailText1}
-                </div>
-            </div>
-            
-            <hr style="border: none; border-top: 1px solid rgba(0,0,0,0.1); margin: 0;">
-
-            <!-- 恢復狀態區塊 -->
-            <div>
-                <div style="margin-bottom: 8px;">
-                    <strong>🔄 恢復狀態：${displayTag}</strong>
-                </div>
-                <div style="line-height: 1.6; color: inherit;">
-                    ${detailText2}
-                </div>
-            </div>
-
-            <hr style="border: none; border-top: 1px solid rgba(0,0,0,0.1); margin: 0;">
-
-            <!-- 發炎風險區塊 -->
-            <div>
-                <div style="margin-bottom: 8px;">
-                    <strong>🔔 發炎風險：${displayLight}</strong>
-                </div>
-                <div style="line-height: 1.6; color: inherit;">
-                    ${detailText3}
-                </div>
-            </div>
-
-            <hr style="border: none; border-top: 1px solid rgba(0,0,0,0.1); margin: 0;">
-
-            <!-- 整體解讀區塊 (新增) -->
-            <div>
-                <div style="margin-bottom: 8px;">
-                    <strong>📋 整體解讀</strong>
-                </div>
-                <div style="line-height: 1.6; color: inherit;">
-                    ${focusContent}
-                </div>
-            </div>
-        </div>
-    </div>
-`;
 
     let rhrSectionHtml = '';
     if (raw && raw.RHR_raw != null && raw.RHR_raw !== 'NA' && raw.RHR_raw !== 'N/A') {
@@ -4185,7 +4001,7 @@ let insightHtml = `
             </div>
         </div>
 
-        ${insightHtml}
+        ${alertHtml}
     `;
 
     const cardHtml = `
@@ -4294,14 +4110,12 @@ async function handleAbnormalityInput(msg) {
 
     localStorage.setItem(`last_summary_${currentSerial}`, todayStr); 
 
-    // --- 🐛 修正重點在這裡 ---
-    // 因為「昨晚」的睡眠數據，在地端 JSON 的日期其實是「昨天」
-    // 所以我們要把今天的日期往前推一天，再拿去要資料
+    // 計算「前一天」(當天 - 1) 的日期字串
     const dateObj = new Date(todayStr.replace(/-/g, '/'));
     dateObj.setDate(dateObj.getDate() - 1);
-    const preDateStr = dateObj.toLocaleDateString('en-CA'); // 變成昨天的格式
+    const preDateStr = dateObj.toLocaleDateString('en-CA');
 
-    // 2. 用「前一天」的日期去檢查健康摘要數據
+    // 1. 讀取健康摘要數據
     let allData = [];
     try {
         const params = new URLSearchParams({ serial: currentSerial }).toString();
@@ -4315,19 +4129,11 @@ async function handleAbnormalityInput(msg) {
         console.error("讀取健康資料失敗:", e);
     }
 
-    // 檢查昨天 (preDateStr) 的資料，以及 Battery_TST_min_A 是否有值
+    // 檢查昨天 (preDateStr) 的資料與欄位狀態
     const yesterdayData = allData.find(d => d.record_date === preDateStr);
+    const hasYesterdayData = Boolean(yesterdayData);
     const hasYesterdayBatteryTST = yesterdayData?.raw_json?.Battery_TST_min_A !== undefined && yesterdayData?.raw_json?.Battery_TST_min_A !== null;
-
-    // 👇 新增：檢查當天-1 的 "TRT_min" 是否有資料
     const hasYesterdayTRT = yesterdayData?.raw_json?.TRT_min !== undefined && yesterdayData?.raw_json?.TRT_min !== null;
-
-    // 根據是否有 TRT_min 決定是否顯示睡眠報告按鈕
-    const centeredReportBtnHtml = hasYesterdayTRT ? `
-        <div style="text-align: center; border-top: 1px dashed #e0e0e0; padding-top: 12px; margin-top: 12px;">
-            <button class="primary-btn" style="background-color: var(--tbp-blue); color: white; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; border-radius: 20px;" onclick="event.stopPropagation(); openSleepReport('${preDateStr}');">📄 開啟睡眠報告</button>
-        </div>` : '';
-
 
     // ==========================================
     // 情境 A：當天 -1 的 Battery_TST_min_A 有資料
@@ -4357,93 +4163,73 @@ async function handleAbnormalityInput(msg) {
     // ==========================================
     // 情境 B：當天 -1 的 Battery_TST_min_A 沒有資料
     // ==========================================
-    
-    // 1.1 如果資料庫完全沒資料
+
+    // --- 狀況 1：完全沒健康資料（allData.length === 0）---
     if (allData.length === 0) {
         document.getElementById('temp-api-loading')?.remove();
         await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
         
-        // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
         const randomQuestions = getRandomFilteredQuestions(3);
         appendAiFollowUpOptions(randomQuestions);
         return;
     }
 
-    // 1.2 如果資料庫只有 1 筆 (沒有前一天的歷史可以比較)
-    if (allData.length === 1) {
-        document.getElementById('temp-api-loading')?.remove();
-        await appendAiMessage("收到了！😊 你可以直接點選下方按鈕查看完整的睡眠報告喔！");
-
-        const cvdSectionHtml = buildCvdRiskSectionHtml(preDateStr, allData);
-
-        const fallbackHtml = `
-            <div class="ai-message-wrapper" style="width: 100%;">
-                <div class="ai-message" style="width: 95%; max-width: 450px; margin: 15px auto; padding: 20px; border-radius: 16px; border: 1px solid #eee; background-color: #ffffff; box-shadow: 0 10px 20px rgba(0,0,0,0.05); box-sizing: border-box;">
-                    <div style="font-weight: bold; font-size: 1.1em; color: #888; margin-bottom: 12px;">
-                        📅 ${getPlusOneDateStr(preDateStr)} 睡眠分析
-                    </div>
-                    ${cvdSectionHtml}
-                    ${centeredReportBtnHtml}
-                </div>
-            </div>`;
-        
-        document.getElementById('chat-history').insertAdjacentHTML('beforeend', fallbackHtml);
-        scrollToBottom();
-
-        await new Promise(r => setTimeout(r, 1000));
-        await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
-
-        const randomQuestions = getRandomFilteredQuestions(3);
-        appendAiFollowUpOptions(randomQuestions);
-
-        return;
-    }
-
-    const latestData = allData[0]; // 擷取資料庫中最新的那一筆
-    const pastData = allData.slice(1); // 剩下的歷史數據
+    // --- 計算最差指標 (worstMetric)，供狀況 2 與狀況 3 共用 ---
+    // 若有昨天資料就以昨天為主，否則取資料庫最新一筆
+    const targetData = yesterdayData || allData[0];
+    const pastData = allData.filter(d => d.record_date !== targetData.record_date);
     const fields = ['TST_min', 'N3_pct', 'rMSSD', 'HBI', 'HR_min'];
+    
+    // 一般健康參考基準（當資料庫僅有 1 筆、沒有歷史紀錄可比較時使用）
+    const defaultBaseline = {
+        'TST_min': 420, // 7 小時
+        'N3_pct': 15,   // 15%
+        'rMSSD': 30,    // 30 ms
+        'HBI': 10,      // 10 %·min
+        'HR_min': 60    // 60 bpm
+    };
     let baseline = {};
 
-    // 2. 決定比較基準：有3天歷史就算平均，沒有3天就只抓前一天
     if (pastData.length >= 3) {
         const recent3 = pastData.slice(0, 3);
         fields.forEach(f => {
             let sum = 0, count = 0;
             recent3.forEach(d => {
-                if (d.raw_json && d.raw_json[f] !== undefined) {
+                if (d.raw_json && d.raw_json[f] !== undefined && d.raw_json[f] !== null) {
                     sum += Number(d.raw_json[f]);
                     count++;
                 }
             });
-            // 按照實際有數據的天數來除以取得平均值
-            baseline[f] = count > 0 ? sum / count : null;
+            baseline[f] = count > 0 ? sum / count : defaultBaseline[f];
         });
-    } else {
-        // 沒有3天的平均值可以比較，則與前一天比較
+    } else if (pastData.length > 0) {
         const prev1 = pastData[0];
         fields.forEach(f => {
-            baseline[f] = (prev1.raw_json && prev1.raw_json[f] !== undefined) ? Number(prev1.raw_json[f]) : null;
+            baseline[f] = (prev1.raw_json && prev1.raw_json[f] !== undefined && prev1.raw_json[f] !== null) 
+                ? Number(prev1.raw_json[f]) 
+                : defaultBaseline[f];
         });
+    } else {
+        // 只有 1 筆資料時，使用預設參考基準
+        baseline = { ...defaultBaseline };
     }
 
-    // 3. 找出差異(惡化)最多的指標
     let maxDeviation = -Infinity;
     let worstMetric = null;
-    const currentRaw = latestData.raw_json || {};
+    const currentRaw = targetData.raw_json || {};
 
     fields.forEach(f => {
         const currentVal = currentRaw[f];
         const baseVal = baseline[f];
 
-        if (currentVal !== undefined && baseVal !== null && baseVal !== 0) {
+        if (currentVal !== undefined && currentVal !== null && baseVal !== null && baseVal !== 0) {
             let deviation = 0;
-            // 將差異轉換為百分比幅度，以便不同單位的指標能公平比較
             if (f === 'TST_min' || f === 'N3_pct' || f === 'rMSSD') {
-                // 越低越差：(基準值 - 當前值) / 基準值 => 正值越大代表下降越多
-                deviation = (baseVal - currentVal) / Math.abs(baseVal);
+                // 越低越差
+                deviation = (baseVal - Number(currentVal)) / Math.abs(baseVal);
             } else if (f === 'HBI' || f === 'HR_min') {
-                // 越高越差：(當前值 - 基準值) / 基準值 => 正值越大代表上升越多
-                deviation = (currentVal - baseVal) / Math.abs(baseVal);
+                // 越高越差
+                deviation = (Number(currentVal) - baseVal) / Math.abs(baseVal);
             }
 
             if (deviation > maxDeviation) {
@@ -4453,39 +4239,16 @@ async function handleAbnormalityInput(msg) {
         }
     });
 
-    // 4. 如果因為缺少數值算不出任何比較結果，直接顯示 fallback
+    // 若所有欄位都缺值導致算不出 worstMetric，退回預設引導
     if (!worstMetric) {
         document.getElementById('temp-api-loading')?.remove();
-        await appendAiMessage("收到了！😊 你可以直接點選下方按鈕查看完整的睡眠報告喔！");
-
-        // 取得 CVD 區塊（注意這裡日期變數是 preDateStr）
-        const cvdSectionHtml = buildCvdRiskSectionHtml(preDateStr, allData);
-
-        const fallbackHtml = `
-            <div class="ai-message-wrapper" style="width: 100%;">
-                <div class="ai-message" style="width: 95%; max-width: 450px; margin: 15px auto; padding: 20px; border-radius: 16px; border: 1px solid #eee; background-color: #ffffff; box-shadow: 0 10px 20px rgba(0,0,0,0.05); box-sizing: border-box;">
-                    <div style="font-weight: bold; font-size: 1.1em; color: #888; margin-bottom: 12px;">
-                        📅 ${getPlusOneDateStr(preDateStr)} 睡眠分析
-                    </div>
-                    ${cvdSectionHtml}
-                    ${centeredReportBtnHtml}
-                </div>
-            </div>`;
-        
-        document.getElementById('chat-history').insertAdjacentHTML('beforeend', fallbackHtml);
-        scrollToBottom();
-
-        // 卡片出現後，加上引導語與過濾後的 3 個隨機延伸問題按鈕
-        await new Promise(r => setTimeout(r, 1000));
-        await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
-
+        await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
         const randomQuestions = getRandomFilteredQuestions(3);
         appendAiFollowUpOptions(randomQuestions);
-
         return;
     }
 
-    // 5. 轉換為 phrase_library 對應的 logic_key 前綴
+    // 查詢 phrase_library 對應文案
     const metricPrefixMap = {
         'TST_min': 'Battery 總睡眠時間',
         'N3_pct': 'Battery N3',
@@ -4495,7 +4258,7 @@ async function handleAbnormalityInput(msg) {
     };
 
     const prefix = metricPrefixMap[worstMetric];
-    const randomNum = Math.floor(Math.random() * 3) + 1; // 隨機 1、2、3
+    const randomNum = Math.floor(Math.random() * 3) + 1;
     const logicKey = `${prefix}最差${randomNum}`;
 
     try {
@@ -4506,37 +4269,43 @@ async function handleAbnormalityInput(msg) {
             .limit(1)
             .maybeSingle();
 
-        // 🌟 加入這行：資料庫查完了，準備開口前刪除動畫
         document.getElementById('temp-api-loading')?.remove();
 
         if (phraseData && phraseData.detailed_content) {
-            // --- 修改這裡：先說一句話，然後推派小卡 ---
-            await appendAiMessage(`收到了！😊 幫你分析了一下數據：`);
-            
-            // 👇 呼叫簡易小卡 function (傳入第四個參數 hasYesterdayTRT 決定小卡內按鈕是否顯示)
-            appendSimpleSummaryCard(worstMetric, phraseData.detailed_content, preDateStr, hasYesterdayTRT, allData);
-            
-            // 小卡出現後，再給一個引導
-            await new Promise(r => setTimeout(r, 1000));
-            await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
-            
-            // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
-            const randomQuestions = getRandomFilteredQuestions(3);
-            appendAiFollowUpOptions(randomQuestions);
+            if (hasYesterdayData) {
+                // --- 狀況 2：有當天-1日期的健康資料（不論有幾筆）---
+                await appendAiMessage("收到了！😊 幫你分析了一下數據：");
+                
+                appendSimpleSummaryCard(worstMetric, phraseData.detailed_content, preDateStr, hasYesterdayTRT, allData);
+                
+                await new Promise(r => setTimeout(r, 1000));
+                await appendAiMessage("目前還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
+                
+                const randomQuestions = getRandomFilteredQuestions(3);
+                appendAiFollowUpOptions(randomQuestions);
+            } else {
+                // --- 狀況 3：沒有當天-1日期的健康資料 ---
+                await appendAiMessage("收到了！😊 根據你最近的數據分析");
+                
+                await new Promise(r => setTimeout(r, 800));
+                await appendAiMessage(phraseData.detailed_content);
+                
+                await new Promise(r => setTimeout(r, 1000));
+                await appendAiMessage("雖然還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
+                
+                const randomQuestions = getRandomFilteredQuestions(3);
+                appendAiFollowUpOptions(randomQuestions);
+            }
         } else {
             await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
-            
-            // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
             const randomQuestions = getRandomFilteredQuestions(3);
             appendAiFollowUpOptions(randomQuestions);
         }
     } catch (e) {
         console.error("讀取 phrase_library 失敗:", e);
-        // 🌟 catch 裡面也要加，避免出錯時泡泡卡在畫面上
         document.getElementById('temp-api-loading')?.remove();
         await appendAiMessage("收到了！😊 現在想從哪個部分開始了解呢？");
         
-        // 🌟 改用 appendAiFollowUpOptions 渲染過濾後的隨機按鈕
         const randomQuestions = getRandomFilteredQuestions(3);
         appendAiFollowUpOptions(randomQuestions);
     }
@@ -4672,7 +4441,7 @@ async function callGeminiAPI(prompt) {
     const targetDateStr = getTargetDate(prompt); 
 
     try {
-        const res = await fetch('/api/gemini_02', {
+        const res = await fetch('/api/gemini', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ 
@@ -4869,7 +4638,7 @@ async function getAIGreetingPayload(serial) {
 // --- 修改：呼叫後端專屬開場白 API (支援延伸問題按鈕) ---
 async function callGreetingAPI(name, aiName, aiData) {
     try {
-        const res = await fetch('/api/gemini_02', {
+        const res = await fetch('/api/gemini', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
