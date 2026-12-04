@@ -4475,7 +4475,7 @@ async function handleAbnormalityInput(msg) {
                 await appendAiMessage(phraseData.detailed_content);
                 
                 await new Promise(r => setTimeout(r, 1000));
-                await appendAiMessage("雖然還沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
+                await appendAiMessage("雖然沒有恢復指數的分析，但上面的觀察也很有參考價值。現在想了解哪一部分呢？");
                 
                 const randomQuestions = getRandomFilteredQuestions(3);
                 appendAiFollowUpOptions(randomQuestions);
