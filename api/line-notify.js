@@ -2,7 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 
 // 測試階段：false（僅限 SGJ-Vicky）；全體開放：改為 true
-const PLAN_ONE_ENABLED_FOR_ALL = false;
+const PLAN_ONE_ENABLED_FOR_ALL = true;
 const PLAN_ONE_ALLOWED_SERIALS = new Set(['SGJ-Vicky']);
 
 export default async function handler(req, res) {
