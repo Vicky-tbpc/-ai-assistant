@@ -1,4 +1,4 @@
-// api/line-notify_05-3.js
+// api/line-notify_05-4.js
 import { createClient } from '@supabase/supabase-js';
 
 // 測試階段：false（僅限 SGJ-Vicky）；全體開放：改為 true
@@ -189,18 +189,18 @@ export default async function handler(req, res) {
       const prompt = `請依據以下健康分析摘要（focusContent），幫我編輯成一段親切、像平輩朋友語氣（使用「你」，嚴禁使用敬稱）的 LINE 推播訊息：
 - 稱呼對象：${nickname || '你'}
 - focusContent：${focusContent}
-- 恢復指數（Personal_Battery_weighted_round）：${weightedBattery ?? '無資料'}
+- 恢復指數：${weightedBattery ?? '無資料'}
 
 【撰寫要求】
 1. 清楚告知今天的健康資訊已經分析完成。
 2. 自然融入上述 focusContent 的核心重點，不要生硬照念欄位名稱，也不要輸出 Markdown 語法或 JSON。
-3. 名詞與單位規範：提到恢復指數時，請使用「恢復指數」，**嚴禁說成「電量」**，且**絕對不要加上「分」或「%」**（例如：恢復指數有 75）。
-4. 標點符號規範：陈述、肯定、鼓勵或感嘆語句**嚴禁使用「?」或「？」**，只有在真正的疑問句時才可使用問號。
-5. 可適當加入合適的 emoji，讓語氣更生動自然；但因為多半在白天發送，**嚴禁使用 💤、🌙、🛌、🌃、🌌 等與睡眠、夜間相關的 emoji**，也不要輸出無法顯示的符號或「?」代替 emoji。
-6. 語氣比對規則：${stabilityToneRule}
-7. 明確引導可登入「${portalUrl}」查看詳細內容。
-8. 最後務必附上這段文字（一字不漏）：
+3. 提到恢復指數時請寫「恢復指數」，不要說成「電量」，也不要加上「分」或「%」。
+4. 語氣比對規則：${stabilityToneRule}
+5. 可加入 1～2 個合適的日常正向 emoji，但不要使用 💤、🌙、🛌、🌃、🌌 等睡眠或夜間相關 emoji，非問句也不要使用問號。
+6. 明確引導可登入「${portalUrl}」查看詳細內容。
+7. 最後務必附上這段文字（一字不漏）：
 ${androidReminder}`;
+
 
       const res = await fetch(geminiUrl, {
         method: 'POST',
@@ -216,29 +216,16 @@ ${androidReminder}`;
       }
 
       const data = await res.json();
-      let text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (!text) return null;
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!rawText) return null;
 
-      // 1. 移除可能誤用的睡眠/夜間 emoji
-      text = text.replace(/[💤🌙🛌🌃🌌]/g, '');
-
-      // 2. 移除既有 Android 提醒文字，避免重複或殘留「?」前綴，最後統一接上標準 androidReminder
-      const reminderPattern = new RegExp(
-        `(?:\\?\\s*|📱\\s*)?Android 用戶小提醒~為了有更好的瀏覽體驗，請使用 Chrome 等瀏覽器開啟連結喔！`,
-        'g'
-      );
-      text = text.replace(reminderPattern, '').trim();
-
-      // 3. 清理非問句語尾誤加的 ? 或 ？
-      text = text
-        .replace(/([^\n?？。！!～~]+?)\s*[?？]+(?=\s|$|\n)/g, (match, prefix) => {
-          const looksLikeQuestion = /(嗎|呢|怎麼|為何|為什麼|哪裡|幾點|多少|要不要|可以嗎|好嗎)\s*$/.test(prefix);
-          return looksLikeQuestion ? `${prefix.trim()}？` : prefix.trim();
-        })
-        .replace(/\n{3,}/g, '\n\n')
+      // 移除 AI 可能多帶的 Android 提醒或睡眠/夜間 emoji，最後由程式統一接上標準提醒
+      const cleanedBody = rawText
+        .replace(/[💤🌙🛌🌃🌌]/g, '')
+        .replace(/(?:[📱?？]\s*)?Android 用戶小提醒~為了有更好的瀏覽體驗，請使用 Chrome 等瀏覽器開啟連結喔！/g, '')
         .trim();
 
-      return `${text}\n\n${androidReminder}`;
+      return `${cleanedBody}\n\n${androidReminder}`;
     };
 
     // 3. 逐一組裝並發送 LINE 推播
