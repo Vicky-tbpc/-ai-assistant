@@ -1,4 +1,4 @@
-// api/line-notify_05-4.js
+// api/line-notify_05-5.js
 import { createClient } from '@supabase/supabase-js';
 
 // 測試階段：false（僅限 SGJ-Vicky）；全體開放：改為 true
@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { user_data } = req.body; // [{ serial_number, battery, weighted_battery?, Personal_Battery_weighted_round?, light, daily_tag? }, ...]
+    const { user_data } = req.body; // [{ serial_number, battery, light, daily_tag?, weighted_battery? }, ...]
 
     if (!Array.isArray(user_data) || user_data.length === 0) {
       return res.status(200).json({ message: '沒有需要通知的使用者' });
@@ -77,45 +77,19 @@ export default async function handler(req, res) {
       return `${msg}\n\n${androidReminder}`;
     };
 
-    // 取得 Personal_Battery_weighted_round 數值（相容 notify_monitor 欄位）
-    const getWeightedBatteryValue = (item) => {
-      const candidates = [
-        item?.Personal_Battery_weighted_round,
-        item?.weighted_battery,
-        item?.battery
-      ];
-      for (const val of candidates) {
-        if (val !== null && val !== undefined && val !== '' && val !== '無資料') {
-          const num = Number(val);
-          if (Number.isFinite(num)) return num;
-        }
-      }
-      return null;
-    };
+    // 取得數值化的 Personal_Battery_weighted_round（恢復指數）
+    const getWeightedBattery = (item, fallbackBattery) => {
+      const rawWeighted =
+        item?.weighted_battery !== undefined && item?.weighted_battery !== null && item?.weighted_battery !== ''
+          ? item.weighted_battery
+          : item?.Personal_Battery_weighted_round;
 
-    // 依 Personal_Battery_weighted_round 產生「目前整體狀態穩定」的語氣指引
-    const getStabilityToneInstruction = (focusContent, weightedBattery) => {
-      if (!focusContent || !focusContent.includes('目前整體狀態穩定')) {
-        return '無額外語氣調整。';
+      if (rawWeighted !== undefined && rawWeighted !== null && rawWeighted !== '') {
+        const parsed = Number(rawWeighted);
+        if (Number.isFinite(parsed)) return parsed;
       }
 
-      if (weightedBattery === null || !Number.isFinite(weightedBattery)) {
-        return 'focusContent 包含「目前整體狀態穩定」，但缺少 Personal_Battery_weighted_round 數值，請以溫和、平穩的肯定語氣表達，避免過度誇張。';
-      }
-
-      if (weightedBattery >= 60 && weightedBattery < 70) {
-        return `focusContent 包含「目前整體狀態穩定」，且 Personal_Battery_weighted_round 為 ${weightedBattery}（60~69 區間）：請使用「鼓勵、支持」的語氣（例如：再加油、一起加油），切勿直接說「很棒耶！」。`;
-      }
-
-      if (weightedBattery >= 70 && weightedBattery < 90) {
-        return `focusContent 包含「目前整體狀態穩定」，且 Personal_Battery_weighted_round 為 ${weightedBattery}（70~89 區間）：請使用「肯定、鼓勵」的語氣（例如：不錯喔），切勿直接說「很棒耶！」。`;
-      }
-
-      if (weightedBattery >= 90) {
-        return `focusContent 包含「目前整體狀態穩定」，且 Personal_Battery_weighted_round 為 ${weightedBattery}（>=90 區間）：可使用「讚賞」的語氣（例如：很棒）。`;
-      }
-
-      return 'focusContent 包含「目前整體狀態穩定」，請以溫和、支持的語氣表達，避免過度誇張。';
+      return Number.isFinite(fallbackBattery) ? fallbackBattery : null;
     };
 
     // --- 方案一：只計算 focusContent ---
@@ -132,7 +106,7 @@ export default async function handler(req, res) {
 
       const Daily_Tag = item?.daily_tag ? String(item.daily_tag).trim() : null;
       const lightStatus = item?.light !== undefined ? item.light : null;
-      const weightedBattery = getWeightedBatteryValue(item) ?? batteryVal;
+      const weightedBattery = getWeightedBattery(item, batteryVal);
 
       const rawTagKey =
         Daily_Tag && !['NULL', 'undefined', 'null', '無資料'].includes(Daily_Tag)
@@ -180,27 +154,52 @@ export default async function handler(req, res) {
       return focusContent;
     };
 
+    // 依 focusContent 與 Personal_Battery_weighted_round 組裝額外語氣指引
+    const buildStableToneInstruction = (focusContent, weightedBattery) => {
+      if (!focusContent.includes('目前整體狀態穩定')) {
+        return '';
+      }
+
+      if (!Number.isFinite(weightedBattery)) {
+        return '\n6. focusContent 包含「目前整體狀態穩定」，請用自然、親切的語氣表達，避免固定套用同一句誇讚。';
+      }
+
+      if (weightedBattery >= 90) {
+        return `\n6. focusContent 包含「目前整體狀態穩定」，且恢復指數（Personal_Battery_weighted_round）為 ${weightedBattery}（>=90），請使用讚賞語氣（例如：很棒），不要說成「目前看起來你的整體狀態都很穩定，很棒耶！」這種千篇一律的句式。`;
+      }
+
+      if (weightedBattery >= 70) {
+        return `\n6. focusContent 包含「目前整體狀態穩定」，且恢復指數（Personal_Battery_weighted_round）為 ${weightedBattery}（70~89），請使用肯定、鼓勵語氣（例如：不錯喔），不要說成「很棒耶！」。`;
+      }
+
+      if (weightedBattery >= 60) {
+        return `\n6. focusContent 包含「目前整體狀態穩定」，且恢復指數（Personal_Battery_weighted_round）為 ${weightedBattery}（60~69），請使用鼓勵、支持語氣（例如：再加油、一起加油），不要說成「很棒耶！」。`;
+      }
+
+      return `\n6. focusContent 包含「目前整體狀態穩定」，目前恢復指數（Personal_Battery_weighted_round）為 ${weightedBattery}，請用溫和、支持的語氣陪伴提醒。`;
+    };
+
     // --- 方案一：使用 gemini-3.8-flash 依據 focusContent 編輯 LINE 訊息 ---
     const generatePlanOneMsg = async (focusContent, nickname, weightedBattery) => {
       if (!geminiApiKey || !focusContent) return null;
 
-      const stabilityToneRule = getStabilityToneInstruction(focusContent, weightedBattery);
+      const weightedDisplay = Number.isFinite(weightedBattery) ? weightedBattery : '未提供';
+      const stableToneInstruction = buildStableToneInstruction(focusContent, weightedBattery);
+
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${geminiApiKey}`;
       const prompt = `請依據以下健康分析摘要（focusContent），幫我編輯成一段親切、像平輩朋友語氣（使用「你」，嚴禁使用敬稱）的 LINE 推播訊息：
 - 稱呼對象：${nickname || '你'}
 - focusContent：${focusContent}
-- 恢復指數：${weightedBattery ?? '無資料'}
+- 恢復指數（Personal_Battery_weighted_round）：${weightedDisplay}
 
 【撰寫要求】
 1. 清楚告知今天的健康資訊已經分析完成。
 2. 自然融入上述 focusContent 的核心重點，不要生硬照念欄位名稱，也不要輸出 Markdown 語法或 JSON。
-3. 提到恢復指數時請寫「恢復指數」，不要說成「電量」，也不要加上「分」或「%」。
-4. 語氣比對規則：${stabilityToneRule}
-5. 可加入 1～2 個合適的日常正向 emoji，但不要使用 💤、🌙、🛌、🌃、🌌 等睡眠或夜間相關 emoji，非問句也不要使用問號。
-6. 明確引導可登入「${portalUrl}」查看詳細內容。
-7. 最後務必附上這段文字（一字不漏）：
+3. 可適當加入合適的 emoji，讓語氣更生動自然；但因為多半在白天發送，請避免使用 💤、🌙、🛌 等與睡眠、夜間相關的 emoji。
+4. 若提到恢復指數（Personal_Battery_weighted_round），請一律稱為「恢復指數」，不可說成「電量」；恢復指數是沒有單位的數值，不可加上「分」或「%」（例如：請說「恢復指數有85」，不要說「電量有85分」）。
+5. 明確引導可登入「${portalUrl}」查看詳細內容。${stableToneInstruction}
+6. 最後務必附上這段文字（一字不漏）：
 ${androidReminder}`;
-
 
       const res = await fetch(geminiUrl, {
         method: 'POST',
@@ -216,22 +215,15 @@ ${androidReminder}`;
       }
 
       const data = await res.json();
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (!rawText) return null;
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!text) return null;
 
-      // 移除 AI 可能多帶的 Android 提醒或睡眠/夜間 emoji，最後由程式統一接上標準提醒
-      const cleanedBody = rawText
-        .replace(/[💤🌙🛌🌃🌌]/g, '')
-        .replace(/(?:[📱?？]\s*)?Android 用戶小提醒~為了有更好的瀏覽體驗，請使用 Chrome 等瀏覽器開啟連結喔！/g, '')
-        .trim();
-
-      return `${cleanedBody}\n\n${androidReminder}`;
+      return text.includes(androidReminder) ? text : `${text}\n\n${androidReminder}`;
     };
 
     // 3. 逐一組裝並發送 LINE 推播
     const pushPromises = validUsers.map(async (user) => {
       const data = user_data.find(d => d.serial_number === user.serial_number) || {};
-      const weightedBattery = getWeightedBatteryValue(data);
       let finalMessage = null;
 
       const canUsePlanOne =
@@ -241,6 +233,8 @@ ${androidReminder}`;
         try {
           const focusContent = await calculateFocusContent(data);
           if (focusContent) {
+            const fallbackBattery = Number(data?.battery);
+            const weightedBattery = getWeightedBattery(data, fallbackBattery);
             finalMessage = await generatePlanOneMsg(focusContent, user.nickname, weightedBattery);
           }
         } catch (err) {
